@@ -31,31 +31,36 @@ module.exports = async function handler(req, res) {
       await ensureTables(db);
     }
 
-    const [result, fields] = await db.query(rawSql);
+    const [result] = await db.query(rawSql);
     const timeMs = Date.now() - startTime;
+    const tables = [];
 
-    if (Array.isArray(result)) {
-      const columns = fields
-        ? fields.map(f => f.name)
-        : (result[0] ? Object.keys(result[0]) : []);
+    // Agar bir nechta SQL buyruq (CREATE + INSERT + SELECT) yuborilgan bo'lsa
+    const packets = Array.isArray(result) && Array.isArray(result[0]) ? result : [result];
 
-      return res.status(200).json({
-        status: 'success',
-        time_ms: timeMs,
-        tables: columns.length ? [{ columns, rows: result }] : []
-      });
+    for (const item of packets) {
+      if (Array.isArray(item)) {
+        if (item.length > 0 && item[0] && typeof item[0] === 'object') {
+          tables.push({
+            columns: Object.keys(item[0]),
+            rows: item
+          });
+        }
+      } else if (item && typeof item === 'object' && 'affectedRows' in item) {
+        tables.push({
+          columns: ['Holat', 'Ta_sirlangan_qatorlar'],
+          rows: [{
+            Holat: 'Muvaffaqiyatli bajarildi',
+            Ta_sirlangan_qatorlar: item.affectedRows || 0
+          }]
+        });
+      }
     }
 
     return res.status(200).json({
       status: 'success',
       time_ms: timeMs,
-      tables: [{
-        columns: ['Natija', 'Ta_sirlangan_qatorlar'],
-        rows: [{
-          Natija: 'So\'rov muvaffaqiyatli bajarildi',
-          Ta_sirlangan_qatorlar: result.affectedRows || 0
-        }]
-      }]
+      tables
     });
   } catch (err) {
     return res.status(400).json({
