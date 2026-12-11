@@ -4,12 +4,35 @@ module.exports = async function handler(req, res) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
 
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const hasGemini = apiKey.length > 10;
+
+  // /api/health -> /api/ai-sql?health=1 tekshiruvi uchun
+  if (req.method === 'GET' || (req.query && req.query.health)) {
+    const hasTidb = Boolean(
+      (process.env.TIDB_HOST && process.env.TIDB_USER) ||
+      (process.env.DB_HOST && process.env.DB_USER) ||
+      process.env.DATABASE_URL
+    );
+
+    return res.status(200).json({
+      ok: true,
+      status: 'ok',
+      ai: hasGemini,
+      gemini: hasGemini,
+      hasGemini,
+      aiConnected: hasGemini,
+      db: hasTidb,
+      dbConnected: hasTidb,
+      model: hasGemini ? 'gemini-2.5-flash' : null
+    });
+  }
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
 
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) {
+  if (!hasGemini) {
     return res.status(500).json({ error: 'Serverda GEMINI_API_KEY sozlanmagan!' });
   }
 
