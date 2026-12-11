@@ -1,43 +1,56 @@
+'use strict';
+
 module.exports = async function handler(req, res) {
-  if (req.method !== "POST") {
+  if (req.method !== 'POST') {
     return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) {
-    return res.status(500).json({ error: "Serverda GEMINI_API_KEY sozlanmagan!" });
+    return res.status(500).json({ error: 'Serverda GEMINI_API_KEY sozlanmagan!' });
   }
 
   try {
-    const { GoogleGenAI } = await import("@google/genai");
-    const { prompt, currentSql, errorMsg, mode } = req.body || {};
-    const ai = new GoogleGenAI({ apiKey });
+    const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
+    const { prompt, currentSql, errorMsg, mode } = body;
 
     const systemInstruction =
-      mode === "fix"
+      mode === 'fix'
         ? "Sen tajribali MySQL/TiDB mutaxassisisan. Berilgan SQL koddagi xatoni tuzat va faqat toza, ishlaydigan SQL kodning o'zini qaytar. Izoh yoki markdown (```sql) ishlatma."
         : "Sen tajribali MySQL/TiDB mutaxassisisan. Foydalanuvchi talabiga mos toza, xatosiz SQL kod yozib ber. Faqat SQL kodning o'zini qaytar, izoh yoki markdown (```sql) ishlatma.";
 
-    const extraCode = currentSql ? `\nHozirgi kod:\n${currentSql}` : "";
+    const extraCode = currentSql ? `\nHozirgi kod:\n${currentSql}` : '';
     const userMessage =
-      mode === "fix"
+      mode === 'fix'
         ? `Ushbu SQL kodda xatolik chiqdi:\n${currentSql}\n\nXatolik matni:\n${errorMsg}\n\nTo'g'rilangan SQL kodni ber:`
         : `Topshiriq: ${prompt}${extraCode}`;
 
-    const models = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
+    const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
     let lastError = null;
 
     for (const modelName of models) {
       try {
-        const response = await ai.models.generateContent({
-          model: modelName,
-          contents: `${systemInstruction}\n\n${userMessage}`,
-        });
+        const response = await fetch(
+          `https://googleapis.com{modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `${systemInstruction}\n\n${userMessage}` }] }]
+            })
+          }
+        );
 
-        const cleanedSql = (response.text || "")
-          .replace(/^```sql\s*/i, "")
-          .replace(/^```\s*/i, "")
-          .replace(/```$/g, "")
+        const data = await response.json();
+        if (!response.ok) {
+          throw new Error(data?.error?.message || `HTTP ${response.status}`);
+        }
+
+        const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const cleanedSql = rawText
+          .replace(/^```sql\s*/i, '')
+          .replace(/^```\s*/i, '')
+          .replace(/```$/g, '')
           .trim();
 
         return res.status(200).json({ sql: cleanedSql, model: modelName });
@@ -46,8 +59,8 @@ module.exports = async function handler(req, res) {
       }
     }
 
-    return res.status(500).json({ error: lastError?.message || "AI model javob bermadi" });
+    return res.status(500).json({ error: lastError?.message || 'AI model javob bermadi' });
   } catch (error) {
-    return res.status(500).json({ error: error.message || "Ichki server xatosi" });
+    return res.status(500).json({ error: error.message || 'Ichki server xatosi' });
   }
 };
