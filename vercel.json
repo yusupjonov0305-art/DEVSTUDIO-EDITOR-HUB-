@@ -1,7 +1,8 @@
 {
   "version": 2,
   "rewrites": [
-    { "source": "/api/health", "destination": "/api/ai-sql?health=1" },
+    { "source": "/api/health", "destination": "/api/health" },
+    { "source": "/health", "destination": "/api/health" },
     { "source": "/ai-sql", "destination": "/api/ai-sql" },
     { "source": "/run", "destination": "/api/sql-run" },
     { "source": "/save", "destination": "/api/sql-projects" },
