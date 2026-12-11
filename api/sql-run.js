@@ -1,79 +1,74 @@
-'use strict';
+import { getConnection } from "./_db.js";
 
-const { getPool } = require('./_db');
-
-const MAX_ROWS = 500;
-const FORBIDDEN_SQL = /\b(DROP\s+DATABASE|CREATE\s+DATABASE|ALTER\s+DATABASE|USE\s+|GRANT\s+|REVOKE\s+|SHUTDOWN)\b/i;
-
-module.exports = async (req, res) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  if (req.method !== 'POST') {
-    return res.status(405).json({ status: 'error', message: 'Faqat POST ruxsat etilgan' });
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
 
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-  const query = String(body.query || '').trim();
-
-  if (!query) {
-    return res.status(400).json({ status: 'error', message: "SQL so'rov bo'sh bo'lmasligi kerak." });
-  }
-
-  const blocked = query.match(FORBIDDEN_SQL);
-  if (blocked) {
-    return res.status(403).json({
-      status: 'error',
-      message: `Xavfsizlik sababli '${blocked[0].trim()}' buyrug'iga ruxsat berilmagan.`
-    });
+  const { sql } = req.body || {};
+  if (!sql || !sql.trim()) {
+    return res.status(400).json({ error: "SQL so'rov bo'sh!" });
   }
 
   let conn;
-  const started = Date.now();
-
+  const start = Date.now();
   try {
-    const pool = getPool();
-    conn = await pool.getConnection();
-    await conn.beginTransaction();
+    conn = await getConnection();
+    const [results, fields] = await conn.query(sql);
+    const durationMs = Date.now() - start;
 
-    const [results, fields] = await conn.query(query);
-    await conn.commit();
+    const resultSets = [];
 
-    const tables = [];
-    let affectedRows = 0;
-
-    if (Array.isArray(results) && Array.isArray(fields) && fields.length > 0 && Array.isArray(fields[0])) {
-      results.forEach((resItem, idx) => {
-        if (Array.isArray(resItem) && fields[idx]) {
-          tables.push({
-            columns: fields[idx].map(f => f.name),
-            rows: resItem.slice(0, MAX_ROWS)
+    if (Array.isArray(results)) {
+      if (results.length > 0 && Array.isArray(results[0])) {
+        // Multi-statement (bir nechta SQL buyruq ketma-ket)
+        results.forEach((item, idx) => {
+          if (Array.isArray(item)) {
+            const setFields = Array.isArray(fields?.[idx]) ? fields[idx] : [];
+            const cols =
+              setFields.length > 0
+                ? setFields.filter(Boolean).map((f) => f.name)
+                : item[0]
+                ? Object.keys(item[0])
+                : [];
+            resultSets.push({ columns: cols, rows: item });
+          } else if (item && typeof item === "object") {
+            resultSets.push({
+              info: `Bajarildi: ${item.affectedRows ?? 0} ta qator ta'sirlandi.`,
+            });
+          }
+        });
+      } else if (results.length > 0 && typeof results[0] === "object" && !("affectedRows" in results[0])) {
+        // Bitta SELECT natijasi
+        const cols = Array.isArray(fields)
+          ? fields.filter(Boolean).map((f) => f.name)
+          : Object.keys(results[0]);
+        resultSets.push({ columns: cols, rows: results });
+      } else if (results.length === 0) {
+        // Bo'sh SELECT natijasi
+        const cols = Array.isArray(fields)
+          ? fields.filter(Boolean).map((f) => f.name)
+          : [];
+        resultSets.push({ columns: cols, rows: [] });
+      } else {
+        // Bir nechta INSERT/UPDATE/CREATE natijasi
+        results.forEach((item) => {
+          resultSets.push({
+            info: `Bajarildi: ${item?.affectedRows ?? 0} ta qator ta'sirlandi.`,
           });
-        } else if (resItem && typeof resItem.affectedRows === 'number') {
-          affectedRows += resItem.affectedRows;
-        }
+        });
+      }
+    } else if (results && typeof results === "object") {
+      // Bitta INSERT/UPDATE/CREATE natijasi
+      resultSets.push({
+        info: `Bajarildi: ${results.affectedRows ?? 0} ta qator ta'sirlandi.`,
       });
-    } else if (Array.isArray(results) && Array.isArray(fields)) {
-      tables.push({
-        columns: fields.map(f => f.name),
-        rows: results.slice(0, MAX_ROWS)
-      });
-    } else if (results && typeof results.affectedRows === 'number') {
-      affectedRows += results.affectedRows;
     }
 
-    return res.status(200).json({
-      status: 'success',
-      tables,
-      affected_rows: affectedRows,
-      time_ms: Date.now() - started,
-      max_rows: MAX_ROWS
-    });
-  } catch (err) {
-    if (conn) await conn.rollback().catch(() => {});
-    return res.status(200).json({
-      status: 'error',
-      message: err.sqlMessage || err.message
-    });
+    return res.status(200).json({ resultSets, durationMs });
+  } catch (error) {
+    return res.status(400).json({ error: error.message || "SQL xatoligi" });
   } finally {
-    if (conn) conn.release();
+    if (conn) await conn.end();
   }
-};
+}
