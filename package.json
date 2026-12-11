@@ -1,7 +1,6 @@
 {
   "name": "devstudio-editor-hub",
   "version": "2.1.0",
-  "type": "module",
   "private": true,
   "dependencies": {
     "mysql2": "^3.11.0",
