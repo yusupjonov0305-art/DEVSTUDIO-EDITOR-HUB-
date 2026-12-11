@@ -1,71 +1,54 @@
-'use strict';
+import { GoogleGenAI } from "@google/genai";
 
-const { GoogleGenAI } = require('@google/genai');
-
-const FORBIDDEN_SQL = /\b(DROP\s+DATABASE|CREATE\s+DATABASE|ALTER\s+DATABASE|USE\s+|GRANT\s+|REVOKE\s+|SHUTDOWN)\b/i;
-
-function cleanSQL(text) {
-  return String(text || '')
-    .replace(/^```(?:sql|mysql)?\s*/i, '')
-    .replace(/\s*```$/, '')
-    .trim();
-}
-
-module.exports = async (req, res) => {
-  res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  const model = String(process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
-
-  const url = new URL(req.url, 'http://localhost');
-  if (req.method === 'GET' || url.searchParams.get('health')) {
-    return res.status(200).json({
-      status: 'ok',
-      ai_ready: Boolean(apiKey),
-      ai_model: model
-    });
+export default async function handler(req, res) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
 
+  const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    return res.status(503).json({
-      status: 'error',
-      message: "Serverda GEMINI_API_KEY sozlanmagan. Vercel Environment Variables bo'limiga kalitni qo'shing."
-    });
+    return res.status(500).json({ error: "Serverda GEMINI_API_KEY sozlanmagan!" });
   }
-
-  const body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
-  const prompt = String(body.prompt || '').trim();
-  const currentSql = String(body.current_sql || '').trim();
-  const errorMsg = String(body.error_msg || '').trim();
-
-  if (!prompt && !errorMsg) {
-    return res.status(400).json({ status: 'error', message: "AI uchun topshiriq yozing." });
-  }
-
-  const systemInstruction =
-    "Sen DevStudio Editor Hub ichidagi tajribali MySQL va TiDB SQL dasturchisisan. " +
-    "Foydalanuvchi so'roviga mos, sintaksisi to'g'ri SQL yoz. Javobda FAQAT SQL kod bo'lsin, markdown ishlatma. " +
-    "CREATE DATABASE, DROP DATABASE, ALTER DATABASE, USE, GRANT, REVOKE, SHUTDOWN buyruqlarini yozma.";
-
-  const userTask = errorMsg
-    ? `Quyidagi SQL koddagi xatoni tuzat. To'liq ishga tayyor SQL qaytar:\n\nHozirgi SQL:\n${currentSql}\n\nXatolik:\n${errorMsg}`
-    : `Topshiriq:\n${prompt}\n\nMavjud SQL (kontekst):\n${currentSql || "(bo'sh)"}`;
 
   try {
+    const { prompt, currentSql, errorMsg, mode } = req.body || {};
     const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model,
-      contents: userTask,
-      config: { systemInstruction }
-    });
 
-    const sql = cleanSQL(response.text);
-    if (!sql) throw new Error("Gemini javobida SQL matni topilmadi.");
-    if (FORBIDDEN_SQL.test(sql)) {
-      return res.status(400).json({ status: 'error', message: "AI xavfsizlik qoidalariga zid SQL qaytardi." });
+    const systemInstruction =
+      mode === "fix"
+        ? "Sen tajribali MySQL/TiDB mutaxassisisan. Berilgan SQL koddagi xatoni tuzat va faqat toza, ishlaydigan SQL kodning o'zini qaytar. Izoh yoki markdown (```sql) ishlatma."
+        : "Sen tajribali MySQL/TiDB mutaxassisisan. Foydalanuvchi talabiga mos toza, xatosiz SQL kod yozib ber. Faqat SQL kodning o'zini qaytar, izoh yoki markdown (```sql) ishlatma.";
+
+    const userMessage =
+      mode === "fix"
+        ? `Ushbu SQL kodda xatolik chiqdi:\n${currentSql}\n\nXatolik matni:\n${errorMsg}\n\nTo'g'rilangan SQL kodni ber:`
+        : `Topshiriq: ${prompt}\n${currentSql ? `Hozirgi kod:\n\${currentSql}` : ""}`;
+
+    // Asosiy va zaxira modellar ketma-ketligi
+    const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
+    let lastError = null;
+
+    for (const modelName of models) {
+      try {
+        const response = await ai.models.generateContent({
+          model: modelName,
+          contents: `${systemInstruction}\n\n${userMessage}`,
+        });
+
+        const cleanedSql = (response.text || "")
+          .replace(/^```sql\s*/i, "")
+          .replace(/^```\s*/i, "")
+          .replace(/```$/g, "")
+          .trim();
+
+        return res.status(200).json({ sql: cleanedSql, model: modelName });
+      } catch (err) {
+        lastError = err;
+      }
     }
 
-    return res.status(200).json({ status: 'success', sql, model });
-  } catch (err) {
-    return res.status(502).json({ status: 'error', message: err.message || "Gemini API xatosi." });
+    return res.status(500).json({ error: lastError?.message || "AI model javob bermadi" });
+  } catch (error) {
+    return res.status(500).json({ error: error.message || "Ichki server xatosi" });
   }
-};
+}
