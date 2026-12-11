@@ -1,6 +1,9 @@
 'use strict';
 
 module.exports = async function handler(req, res) {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+
   if (req.method !== 'POST') {
     return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
@@ -30,16 +33,19 @@ module.exports = async function handler(req, res) {
 
     for (const modelName of models) {
       try {
-        const response = await fetch(
-          `https://googleapis.com{modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: `${systemInstruction}\n\n${userMessage}` }] }]
-            })
-          }
-        );
+        const endpoint =
+          'https://googleapis.com' +
+          encodeURIComponent(modelName) +
+          ':generateContent?key=' +
+          encodeURIComponent(apiKey);
+
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${systemInstruction}\n\n${userMessage}` }] }]
+          })
+        });
 
         const data = await response.json();
         if (!response.ok) {
