@@ -1,6 +1,15 @@
 import { GoogleGenAI } from "@google/genai";
 
 export default async function handler(req, res) {
+  // Sahifa yuklanganda statusni tekshirish uchun (GET)
+  if (req.method === "GET") {
+    const hasKey = Boolean(process.env.GEMINI_API_KEY);
+    return res.status(200).json({
+      ok: hasKey,
+      model: hasKey ? "gemini-4-hydrogen" : null,
+    });
+  }
+
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Faqat POST so'rov qabul qilinadi" });
   }
