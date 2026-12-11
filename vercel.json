@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/health", "destination": "/api/ai-sql?health=1" },
+    { "source": "/ai-sql", "destination": "/api/ai-sql" },
+    { "source": "/run", "destination": "/api/sql-run" },
+    { "source": "/save", "destination": "/api/sql-projects" },
+    { "source": "/api/projects/:slug", "destination": "/api/sql-projects?slug=:slug" },
+    { "source": "/p/:slug", "destination": "/index.html" }
+  ]
+}

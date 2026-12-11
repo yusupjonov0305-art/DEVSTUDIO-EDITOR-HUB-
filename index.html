@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="author" content="Muhammadqodir" />
+  <title>DevStudio Editor Hub 2.1V — SQL Studio, AI, Loyihalar va Sandbox</title>
+  <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs/loader.js"></script>
+  <style>
+    :root, [data-theme="dark"] {
+      --bg: #0b101b; --sidebar: #0f172a; --panel: #111827; --header: #090e1a;
+      --border: rgba(148, 163, 184, 0.18); --text: #f1f5f9; --muted: #94a3b8;
+      --primary: #3b82f6; --accent: #10b981; --purple: #8b5cf6; --danger: #f43f5e;
+      --input-bg: #070b14; --card-bg: rgba(15, 23, 42, 0.9);
+    }
+    [data-theme="light"] {
+      --bg: #f8fafc; --sidebar: #f1f5f9; --panel: #ffffff; --header: #ffffff;
+      --border: #cbd5e1; --text: #0f172a; --muted: #475569;
+      --primary: #2563eb; --accent: #059669; --purple: #7c3aed; --danger: #e11d48;
+      --input-bg: #f8fafc; --card-bg: #ffffff;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; font-family: "Segoe UI", system-ui, sans-serif; background: var(--bg); color: var(--text); }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+
+    /* Top IDE Bar */
+    .topbar {
+      height: 52px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; background: var(--header); border-bottom: 1px solid var(--border); gap: 12px; flex: none;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 15px; }
+    .brand-icon {
+      width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center;
+      background: linear-gradient(135deg, var(--primary), var(--purple)); color: #fff; font-weight: 900;
+    }
+    .badge { font-size: 10px; padding: 2px 7px; border-radius: 6px; background: var(--primary); color: #fff; }
+    .top-controls { display: flex; align-items: center; gap: 8px; }
+    .theme-select {
+      background: var(--panel); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 600;
+    }
+
+    /* Main Workspace Layout */
+    .ide-body { display: flex; flex: 1; min-height: 0; }
+    .activity-bar {
+      width: 52px; background: var(--header); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; align-items: center; padding: 10px 0; gap: 10px; flex: none;
+    }
+    .act-btn {
+      width: 38px; height: 38px; border-radius: 10px; border: 1px solid transparent;
+      background: transparent; color: var(--muted); font-size: 18px; display: grid; place-items: center;
+    }
+    .act-btn:hover { color: var(--text); background: rgba(59,130,246,0.12); }
+    .act-btn.active { color: var(--primary); background: rgba(59,130,246,0.16); border-color: rgba(59,130,246,0.4); }
+
+    .explorer {
+      width: 220px; background: var(--sidebar); border-right: 1px solid var(--border);
+      padding: 12px; display: flex; flex-direction: column; gap: 6px; flex: none;
+    }
+    .exp-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); margin-bottom: 6px; }
+    .exp-item {
+      text-align: left; padding: 8px 10px; border-radius: 8px; border: 0;
+      background: transparent; color: var(--text); font-size: 13px; font-weight: 500;
+    }
+    .exp-item:hover { background: rgba(59,130,246,0.1); }
+    .exp-item.active { background: var(--primary); color: #fff; font-weight: 600; }
+
+    /* Views */
+    .main-stage { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .view { display: none; flex: 1; min-height: 0; overflow: auto; }
+    .view.active { display: flex; flex-direction: column; }
+
+    /* SQL Studio View */
+    .sql-toolbar {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 8px;
+    }
+    .sql-inputs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .inp {
+      background: var(--input-bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 6px 10px; font-size: 13px; outline: none;
+    }
+    .inp:focus { border-color: var(--primary); }
+    .btn {
+      border: 0; border-radius: 8px; padding: 7px 13px; font-size: 12.5px; font-weight: 700;
+      color: #fff; background: var(--primary);
+    }
+    .btn-green { background: var(--accent); }
+    .btn-purple { background: var(--purple); }
+    .btn-danger { background: var(--danger); }
+
+    .sql-split { display: flex; flex: 1; min-height: 0; }
+    .sql-left { width: 55%; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+    .sql-right { width: 45%; display: flex; flex-direction: column; background: var(--panel); }
+    #monacoHost { flex: 1; min-height: 240px; }
+    #sqlOutput { flex: 1; padding: 14px; overflow: auto; font-size: 13px; }
+
+    .ai-strip {
+      display: flex; gap: 8px; padding: 8px 12px; background: var(--sidebar); border-bottom: 1px solid var(--border);
+    }
+    .ai-strip input { flex: 1; }
+
+    /* Tables & Alerts */
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 8px; }
+    th, td { padding: 8px 10px; border: 1px solid var(--border); text-align: left; }
+    th { background: rgba(59,130,246,0.15); color: var(--primary); }
+    .msg-ok { padding: 10px; border-radius: 8px; background: rgba(16,185,129,0.15); color: var(--accent); margin-bottom: 8px; }
+    .msg-err { padding: 10px; border-radius: 8px; background: rgba(244,63,94,0.15); color: var(--danger); margin-bottom: 8px; }
+
+    /* Hub Views (Names, Projects, Sandbox) */
+    .container { max-width: 980px; width: 100%; margin: 0 auto; padding: 20px; }
+    .card-box { background: var(--card-bg); border: 1px solid var(--border); border-radius: 14px; padding: 18px; margin-bottom: 16px; }
+    .grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+    .item-card { background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 14px; }
+    .sandbox-split { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; height: 420px; }
+    .sandbox-split textarea, .sandbox-split iframe { width: 100%; height: 100%; border-radius: 10px; border: 1px solid var(--border); }
+    .sandbox-split textarea { background: var(--input-bg); color: var(--text); padding: 12px; font-family: Consolas, monospace; }
+    .sandbox-split iframe { background: #fff; }
+
+    .statusbar {
+      height: 26px; background: var(--primary); color: #fff; font-size: 11.5px;
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px; flex: none;
+    }
+
+    @media (max-width: 820px) {
+      .explorer { display: none; }
+      .sql-split, .sandbox-split { flex-direction: column; grid-template-columns: 1fr; }
+      .sql-left, .sql-right { width: 100%; height: 50%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon">D</div>
+      <span>DevStudio Editor Hub</span>
+      <span class="badge">2.1V</span>
+    </div>
+    <div class="top-controls">
+      <span id="aiBadge" style="font-size:12px;color:var(--muted)">AI tekshirilmoqda...</span>
+      <select id="themeSelect" class="theme-select" title="Mavzu tanlash">
+        <option value="system">System</option>
+        <option value="dark" selected>Dark</option>
+        <option value="light">Light</option>
+      </select>
+    </div>
+  </header>
+
+  <div class="ide-body">
+    <aside class="activity-bar">
+      <button class="act-btn active" data-view="sqlView" title="SQL Studio & AI">🗄️</button>
+      <button class="act-btn" data-view="sandboxView" title="HTML/CSS Sandbox">⚡</button>
+      <button class="act-btn" data-view="projectsView" title="Loyihalar katalogi">💡</button>
+      <button class="act-btn" data-view="namesView" title="Ismlar daftari">✍️</button>
+    </aside>
+
+    <aside class="explorer">
+      <div class="exp-title">DEVSTUDIO WORKSPACE</div>
+      <button class="exp-item active" data-view="sqlView">📄 query.sql (TiDB + AI)</button>
+      <button class="exp-item" data-view="sandboxView">🌐 preview.html (Live)</button>
+      <button class="exp-item" data-view="projectsView">📁 projects.db (Katalog)</button>
+      <button class="exp-item" data-view="namesView">📝 names_book.md</button>
+    </aside>
+
+    <main class="main-stage">
+      <!-- 1. SQL STUDIO + AI -->
+      <section id="sqlView" class="view active">
+        <div class="sql-toolbar">
+          <div class="sql-inputs">
+            <input id="projName" class="inp" value="Mening loyiham" placeholder="Loyiha nomi" />
+            <input id="projSlug" class="inp" value="mening-loyiham" placeholder="link-nomi" />
+            <button id="saveSqlBtn" class="btn">Saqlash / Link</button>
+          </div>
+          <div class="sql-inputs">
+            <button id="runSqlBtn" class="btn btn-green">▶ Run SQL</button>
+          </div>
+        </div>
+        <div id="shareBanner" style="display:none;padding:6px 14px;background:rgba(16,185,129,0.12);border-bottom:1px solid var(--border);font-size:12.5px;">
+          Ulashish havolasi: <input id="shareUrl" class="inp" readonly style="width:320px;padding:3px 8px;" />
+        </div>
+        <div class="sql-split">
+          <div class="sql-left">
+            <div class="ai-strip">
+              <input id="aiPrompt" class="inp" placeholder="✨ NaI AI: SQL topshirig'ini yozing (masalan: Talabalar jadvalini yarat)..." />
+              <button id="aiGenBtn" class="btn btn-purple">✨ AI SQL</button>
+            </div>
+            <div id="monacoHost"></div>
+          </div>
+          <div class="sql-right">
+            <div style="padding:8px 14px;border-bottom:1px solid var(--border);font-size:11px;font-weight:700;color:var(--muted);">
+              QUERY OUTPUT / TERMINAL
+            </div>
+            <div id="sqlOutput">SQL kodingizni yozib <b>Run SQL</b> tugmasini bosing.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. HTML SANDBOX -->
+      <section id="sandboxView" class="view">
+        <div class="container">
+          <div class="card-box">
+            <h3 style="margin-top:0">⚡ Jonli HTML / CSS Sinov Maydoni</h3>
+            <div class="sandbox-split">
+              <textarea id="htmlCode"><style>body{font-family:sans-serif;text-align:center;padding:40px;background:#eff6ff}h2{color:#2563eb}</style>
+<h2>Salom, DevStudio 2.1V!</h2>
+<p>Kodni o'zgartiring — natija darhol yangilanadi.</p></textarea>
+              <iframe id="htmlFrame"></iframe>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. PROJECTS CATALOG -->
+      <section id="projectsView" class="view">
+        <div class="container">
+          <div class="card-box">
+            <h3 style="margin-top:0">💡 Yangi loyiha joylash</h3>
+            <form id="hubProjForm" style="display:grid;gap:10px;">
+              <div style="display:grid;grid-template-columns:1fr 1fr 140px;gap:8px;">
+                <input id="hpTitle" class="inp" placeholder="Loyiha nomi" required />
+                <input id="hpAuthor" class="inp" placeholder="Muallif" required />
+                <select id="hpCat" class="inp">
+                  <option value="Web">Web</option>
+                  <option value="AI & Bot">AI & Bot</option>
+                  <option value="SQL">SQL</option>
+                </select>
+              </div>
+              <textarea id="hpDesc" class="inp" placeholder="Qisqacha tavsif..." required></textarea>
+              <button type="submit" class="btn">Joylashtirish</button>
+            </form>
+          </div>
+          <div id="hubProjGrid" class="grid-cards"></div>
+        </div>
+      </section>
+
+      <!-- 4. NAMES BOOK -->
+      <section id="namesView" class="view">
+        <div class="container">
+          <div class="card-box">
+            <h3 style="margin-top:0">✍️ Ismlar daftari</h3>
+            <form id="nameForm" style="display:flex;gap:8px;flex-wrap:wrap;">
+              <input id="fullName" class="inp" placeholder="Ismingiz" required style="flex:1" />
+              <input id="nameNote" class="inp" placeholder="Izoh yoki guruh" style="flex:1" />
+              <button type="submit" class="btn btn-green">Saqlash</button>
+            </form>
+          </div>
+          <div id="namesGrid" class="grid-cards"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="statusbar">
+    <span>DevStudio Editor Hub 2.1V · TiDB Cloud Serverless</span>
+    <span>Muallif: Muhammadqodir</span>
+  </footer>
+
+  <script>
+    (() => {
+      const $ = (id) => document.getElementById(id);
+      const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+      // Theme switching (Dark / Light / System)
+      let editor = null;
+      const applyTheme = (mode) => {
+        const resolved = mode === 'system'
+          ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+          : mode;
+        document.documentElement.dataset.theme = resolved;
+        if (window.monaco && editor) {
+          window.monaco.editor.setTheme(resolved === 'dark' ? 'vs-dark' : 'vs');
+        }
+      };
+      const savedTheme = localStorage.getItem('devstudio-theme') || 'dark';
+      $('themeSelect').value = savedTheme;
+      applyTheme(savedTheme);
+      $('themeSelect').addEventListener('change', (e) => {
+        localStorage.setItem('devstudio-theme', e.target.value);
+        applyTheme(e.target.value);
+      });
+
+      // Navigation tabs
+      document.querySelectorAll('[data-view]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.view;
+          document.querySelectorAll('[data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === target));
+          document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === target));
+        });
+      });
+
+      // Monaco Editor init
+      const DEFAULT_SQL = "-- DevStudio SQL Studio 2.1V\nSELECT 'Salom, TiDB Cloud!' AS xabar, NOW() AS vaqt;";
+      window.require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.2/min/vs' } });
+      window.require(['vs/editor/editor.main'], () => {
+        editor = window.monaco.editor.create($('monacoHost'), {
+          value: DEFAULT_SQL,
+          language: 'sql',
+          theme: document.documentElement.dataset.theme === 'dark' ? 'vs-dark' : 'vs',
+          automaticLayout: true,
+          minimap: { enabled: false },
+          fontSize: 14
+        });
+      });
+      const getSQL = () => editor ? editor.getValue() : DEFAULT_SQL;
+      const setSQL = (v) => { if (editor) editor.setValue(v); };
+
+      // Check AI health
+      fetch('/api/health').then(r => r.json()).then(d => {
+        $('aiBadge').textContent = d.ai_ready ? `AI: ${d.ai_model}` : 'AI kaliti ulanmagan';
+      }).catch(() => { $('aiBadge').textContent = 'API ulanmagan'; });
+
+      // Run SQL
+      $('runSqlBtn').addEventListener('click', async () => {
+        $('sqlOutput').innerHTML = 'So\'rov bajarilmoqda...';
+        try {
+          const res = await fetch('/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ query: getSQL() })
+          });
+          const data = await res.json();
+          if (data.status !== 'success') {
+            $('sqlOutput').innerHTML = `<div class="msg-err">${esc(data.message)}</div><button id="fixBtn" class="btn btn-purple">✨ AI bilan tuzatish</button>`;
+            $('fixBtn').onclick = () => runAI('', data.message);
+            return;
+          }
+          const htmlTables = (data.tables || []).map(t => {
+            const th = t.columns.map(c => `<th>${esc(c)}</th>`).join('');
+            const tr = t.rows.map(r => `<tr>${t.columns.map(c => `<td>${esc(r[c] ?? 'NULL')}</td>`).join('')}</tr>`).join('');
+            return `<table><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+          }).join('');
+          $('sqlOutput').innerHTML = `<div class="msg-ok">✓ Bajarildi (${data.time_ms} ms)</div>${htmlTables || 'Natija jadvali qaytmadi.'}`;
+        } catch (e) {
+          $('sqlOutput').innerHTML = `<div class="msg-err">${esc(e.message)}</div>`;
+        }
+      });
+
+      // AI SQL Generate & Fix
+      async function runAI(prompt, errorMsg = '') {
+        $('sqlOutput').innerHTML = '✨ Gemini AI ishlamoqda...';
+        try {
+          const res = await fetch('/ai-sql', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ prompt, current_sql: getSQL(), error_msg: errorMsg })
+          });
+          const data = await res.json();
+          if (data.status !== 'success') throw new Error(data.message);
+          setSQL(data.sql);
+          $('sqlOutput').innerHTML = `<div class="msg-ok">✓ AI SQL muharrirga joylandi. Endi Run SQL bosing.</div>`;
+        } catch (e) {
+          $('sqlOutput').innerHTML = `<div class="msg-err">${esc(e.message)}</div>`;
+        }
+      }
+      $('aiGenBtn').addEventListener('click', () => {
+        const p = $('aiPrompt').value.trim();
+        if (p) runAI(p);
+      });
+
+      // Save SQL Project
+      $('saveSqlBtn').addEventListener('click', async () => {
+        const res = await fetch('/save', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: $('projName').value, slug: $('projSlug').value, query: getSQL() })
+        });
+        const data = await res.json();
+        if (data.status === 'success') {
+          $('projSlug').value = data.slug;
+          $('shareUrl').value = `${location.origin}${data.url}`;
+          $('shareBanner').style.display = 'block';
+        }
+      });
+
+      // Load shared /p/:slug project
+      const match = location.pathname.match(/^\/p\/([^/]+)\/?$/);
+      if (match) {
+        fetch(`/api/projects/${encodeURIComponent(match[1])}`).then(r => r.json()).then(d => {
+          if (d.query) {
+            $('projName').value = d.name;
+            $('projSlug').value = d.slug;
+            setTimeout(() => setSQL(d.query), 600);
+          }
+        });
+      }
+
+      // HTML Sandbox
+      const updateFrame = () => { $('htmlFrame').srcdoc = $('htmlCode').value; };
+      $('htmlCode').addEventListener('input', updateFrame);
+      updateFrame();
+
+      // Hub Projects & Names Book
+      async function loadHubData() {
+        const nRes = await fetch('/api/notes?type=names').then(r => r.json()).catch(() => []);
+        $('namesGrid').innerHTML = (Array.isArray(nRes) ? nRes : []).map(n =>
+          `<div class="item-card"><b>👤 ${esc(n.full_name)}</b><p style="margin:6px 0 0;color:var(--muted);font-size:12.5px">${esc(n.note)}</p></div>`
+        ).join('');
+
+        const pRes = await fetch('/api/notes?type=projects').then(r => r.json()).catch(() => []);
+        $('hubProjGrid').innerHTML = (Array.isArray(pRes) ? pRes : []).map(p =>
+          `<div class="item-card"><b>${esc(p.title)}</b> <small>(${esc(p.category)})</small><p style="font-size:12.5px;color:var(--muted)">${esc(p.description)}</p><small>👤 ${esc(p.author)}</small></div>`
+        ).join('');
+      }
+      $('nameForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await fetch('/api/notes?type=names', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ full_name: $('fullName').value, note: $('nameNote').value })
+        });
+        e.target.reset();
+        loadHubData();
+      });
+      $('hubProjForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await fetch('/api/notes?type=projects', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: $('hpTitle').value, author: $('hpAuthor').value, category: $('hpCat').value, description: $('hpDesc').value })
+        });
+        e.target.reset();
+        loadHubData();
+      });
+      loadHubData();
+    })();
+  </script>
+</body>
+</html>
