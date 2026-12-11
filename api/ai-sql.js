@@ -19,13 +19,13 @@ export default async function handler(req, res) {
         ? "Sen tajribali MySQL/TiDB mutaxassisisan. Berilgan SQL koddagi xatoni tuzat va faqat toza, ishlaydigan SQL kodning o'zini qaytar. Izoh yoki markdown (```sql) ishlatma."
         : "Sen tajribali MySQL/TiDB mutaxassisisan. Foydalanuvchi talabiga mos toza, xatosiz SQL kod yozib ber. Faqat SQL kodning o'zini qaytar, izoh yoki markdown (```sql) ishlatma.";
 
+    const extraCode = currentSql ? `\nHozirgi kod:\n${currentSql}` : "";
     const userMessage =
       mode === "fix"
         ? `Ushbu SQL kodda xatolik chiqdi:\n${currentSql}\n\nXatolik matni:\n${errorMsg}\n\nTo'g'rilangan SQL kodni ber:`
-        : `Topshiriq: ${prompt}\n${currentSql ? `Hozirgi kod:\n\${currentSql}` : ""}`;
+        : `Topshiriq: ${prompt}${extraCode}`;
 
-    // Asosiy va zaxira modellar ketma-ketligi
-    const models = ["gemini-3.5-flash-lite", "gemini-4-hydrogen"];
+    const models = ["gemini-4-hydrogen", "gemini-3.5-flash-lite"];
     let lastError = null;
 
     for (const modelName of models) {
