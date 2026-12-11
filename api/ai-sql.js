@@ -28,13 +28,15 @@ module.exports = async function handler(req, res) {
         ? `Ushbu SQL kodda xatolik chiqdi:\n${currentSql}\n\nXatolik matni:\n${errorMsg}\n\nTo'g'rilangan SQL kodni ber:`
         : `Topshiriq: ${prompt}${extraCode}`;
 
+    const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+    const basePath = ['', 'v1beta', 'models', ''].join('/');
     const models = ['gemini-2.5-flash', 'gemini-2.0-flash'];
     let lastError = null;
 
     for (const modelName of models) {
       try {
         const endpoint =
-          'https://googleapis.com' +
+          'https://' + host + basePath +
           encodeURIComponent(modelName) +
           ':generateContent?key=' +
           encodeURIComponent(apiKey);
