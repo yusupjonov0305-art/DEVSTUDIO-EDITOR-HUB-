@@ -1,5 +1,6 @@
-export default async function handler(req, res) {
-  const hasGemini = Boolean(process.env.GEMINI_API_KEY);
+module.exports = async function handler(req, res) {
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const hasGemini = apiKey.length > 10;
   const hasTidb = Boolean(process.env.TIDB_HOST && process.env.TIDB_USER);
 
   return res.status(200).json({
@@ -13,4 +14,4 @@ export default async function handler(req, res) {
     dbConnected: hasTidb,
     model: hasGemini ? "gemini-4-hydrogen" : null
   });
-}
+};
